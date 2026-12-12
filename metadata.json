@@ -1,0 +1,6 @@
+{
+  "name": "Sổ Chi Tiêu",
+  "description": "Ứng dụng quản lý chi tiêu cá nhân thông minh với hơn 30 tính năng kiểm soát tài chính, ngân sách, biểu đồ và trợ lý AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
