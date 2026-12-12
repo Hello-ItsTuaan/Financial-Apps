@@ -16,11 +16,13 @@ import com.example.data.model.FinanceTransaction
 import com.example.data.model.GoalStatus
 import com.example.data.model.QuickTemplate
 import com.example.data.model.RecurringBill
+import com.example.data.model.RuleGroup
 import com.example.data.model.SavingsGoal
 import com.example.data.model.SplitItem
 import com.example.data.model.TxType
 import com.example.data.model.UserProfile
 import com.example.data.model.Wallet
+import com.example.data.model.WalletType
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -123,105 +125,47 @@ class FinanceRepository(
             if (!snap.exists()) {
                 val profileMap = mapOf(
                     "userId" to uid,
+                    "displayName" to (auth.currentUser?.displayName.orEmpty().take(80)),
+                    "avatarUri" to "preset:elder_man",
+                    "incomeSources" to emptyList<String>(),
                     "defaultCurrency" to "VND",
                     "budgetMode" to "CATEGORY",
-                    "monthlyIncomeTarget" to 25_000_000.0,
+                    "monthlyIncomeTarget" to 0.0,
                     "privacyMode" to false,
                     "darkThemeMode" to "SYSTEM",
                     "noSpendStreak" to 0,
                     "exchangeRates" to DefaultSeedData.defaultExchangeRates,
                     "seeded" to true,
+                    "onboardingCompleted" to false,
+                    "largeTextMode" to false,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 batch.set(userDoc(uid), profileMap)
+
+                // Seed only clean category definitions (zero wallets with fake money, zero starter budgets)
+                DefaultSeedData.defaultCategories.forEach { c ->
+                    val ref = userDoc(uid).collection("categories").document(c.id)
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "userId" to uid,
+                            "name" to c.name,
+                            "txType" to c.txType,
+                            "ruleGroup" to c.ruleGroup,
+                            "fixedCost" to c.fixedCost,
+                            "subcategories" to c.subcategories,
+                            "colorHex" to c.colorHex,
+                            "iconName" to c.iconName,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
             } else {
                 batch.update(
                     userDoc(uid),
                     mapOf("seeded" to true, "updatedAt" to FieldValue.serverTimestamp())
-                )
-            }
-
-            DefaultSeedData.defaultWallets.forEach { w ->
-                val ref = userDoc(uid).collection("wallets").document(w.id)
-                batch.set(
-                    ref,
-                    mapOf(
-                        "userId" to uid,
-                        "name" to w.name,
-                        "walletType" to w.walletType,
-                        "currencyCode" to w.currencyCode,
-                        "balance" to w.balance,
-                        "creditLimit" to w.creditLimit,
-                        "colorHex" to w.colorHex,
-                        "iconName" to w.iconName,
-                        "archived" to false,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-
-            DefaultSeedData.defaultCategories.forEach { c ->
-                val ref = userDoc(uid).collection("categories").document(c.id)
-                batch.set(
-                    ref,
-                    mapOf(
-                        "userId" to uid,
-                        "name" to c.name,
-                        "txType" to c.txType,
-                        "ruleGroup" to c.ruleGroup,
-                        "fixedCost" to c.fixedCost,
-                        "subcategories" to c.subcategories,
-                        "colorHex" to c.colorHex,
-                        "iconName" to c.iconName,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-
-            DefaultSeedData.defaultTemplates.forEach { t ->
-                val ref = userDoc(uid).collection("templates").document(t.id)
-                batch.set(
-                    ref,
-                    mapOf(
-                        "userId" to uid,
-                        "title" to t.title,
-                        "txType" to t.txType,
-                        "amountInVnd" to t.amountInVnd,
-                        "walletId" to t.walletId,
-                        "categoryId" to t.categoryId,
-                        "subcategory" to t.subcategory,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ).filterValues { it != null }
-                )
-            }
-
-            val currentMonth = DateTimeHelper.currentMonthKey()
-            val starterBudgets = listOf(
-                Triple("cat_food", 4_500_000.0, true),
-                Triple("cat_transport", 1_500_000.0, false),
-                Triple("cat_shopping", 2_500_000.0, false),
-                Triple("cat_entertainment", 1_500_000.0, true)
-            )
-            starterBudgets.forEach { (catId, limit, rollover) ->
-                val bId = "${catId}_${currentMonth.replace("-", "_")}"
-                val ref = userDoc(uid).collection("budgets").document(bId)
-                batch.set(
-                    ref,
-                    mapOf(
-                        "userId" to uid,
-                        "categoryId" to catId,
-                        "monthKey" to currentMonth,
-                        "limitVnd" to limit,
-                        "rolloverEnabled" to rollover,
-                        "rolloverBalanceVnd" to 0.0,
-                        "alertThresholdPercent" to 80,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
                 )
             }
 
@@ -231,6 +175,201 @@ class FinanceRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    data class OnboardingSourceInput(
+        val name: String,
+        val walletType: WalletType,
+        val initialAmountVnd: Double,
+        val isIncomeSource: Boolean,
+        val categoryId: String
+    )
+
+    suspend fun completeOnboarding(
+        userId: String,
+        largeTextMode: Boolean,
+        sources: List<OnboardingSourceInput>,
+        customExpenseNames: List<String>,
+        budgetLimits: Map<String, Double>
+    ): Result<Unit> {
+        val path = "users/$userId/onboarding"
+        return try {
+            val uid = requireUserId(userId)
+            val batch = db.batch()
+            val existingWallets = userDoc(uid).collection("wallets").get().await()
+
+            val effectiveSources = if (sources.isEmpty() && existingWallets.isEmpty) {
+                listOf(
+                    OnboardingSourceInput(
+                        name = "Ví tiền mặt",
+                        walletType = WalletType.CASH,
+                        initialAmountVnd = 0.0,
+                        isIncomeSource = false,
+                        categoryId = "cat_other_income"
+                    )
+                )
+            } else {
+                sources
+            }
+
+            var totalInitialIncome = 0.0
+            effectiveSources.forEach { src ->
+                val cleanName = src.name.trim().take(50)
+                if (cleanName.isNotEmpty()) {
+                    val walletRef = userDoc(uid).collection("wallets").document()
+                    val (colorHex, iconName) = when (src.walletType) {
+                        WalletType.CASH -> "#059669" to "payments"
+                        WalletType.BANK -> "#0284C7" to "account_balance"
+                        WalletType.EWALLET -> "#7C3AED" to "smartphone"
+                        WalletType.CREDIT_CARD -> "#D97706" to "credit_card"
+                        WalletType.SAVINGS -> "#0D9488" to "savings"
+                    }
+                    val amt = src.initialAmountVnd.coerceAtLeast(0.0)
+                    batch.set(
+                        walletRef,
+                        mapOf(
+                            "userId" to uid,
+                            "name" to cleanName,
+                            "walletType" to src.walletType.name,
+                            "currencyCode" to "VND",
+                            "balance" to amt,
+                            "creditLimit" to 0.0,
+                            "colorHex" to colorHex,
+                            "iconName" to iconName,
+                            "archived" to false,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    if (amt > 0.0 && src.isIncomeSource) {
+                        totalInitialIncome += amt
+                        val txRef = userDoc(uid).collection("transactions").document()
+                        batch.set(
+                            txRef,
+                            mapOf(
+                                "userId" to uid,
+                                "txType" to TxType.INCOME.name,
+                                "originalAmount" to amt,
+                                "currencyCode" to "VND",
+                                "exchangeRateToVnd" to 1.0,
+                                "amountInVnd" to amt,
+                                "walletId" to walletRef.id,
+                                "categoryId" to src.categoryId.ifBlank { "cat_salary" },
+                                "tags" to listOf("nguon-ban-dau"),
+                                "splitItems" to emptyList<Map<String, Any>>(),
+                                "note" to "Khởi tạo nguồn tiền: $cleanName",
+                                "occurredAtEpochMs" to System.currentTimeMillis(),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+            }
+
+            customExpenseNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10).forEach { catName ->
+                val catRef = userDoc(uid).collection("categories").document()
+                batch.set(
+                    catRef,
+                    mapOf(
+                        "userId" to uid,
+                        "name" to catName.take(50),
+                        "txType" to TxType.EXPENSE.name,
+                        "ruleGroup" to RuleGroup.NEEDS.name,
+                        "fixedCost" to false,
+                        "subcategories" to emptyList<String>(),
+                        "colorHex" to "#059669",
+                        "iconName" to "category",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            val currentMonth = DateTimeHelper.currentMonthKey()
+            budgetLimits.forEach { (catId, limit) ->
+                if (limit > 0.0 && catId.isNotBlank()) {
+                    val bId = "${catId}_${currentMonth.replace("-", "_")}"
+                    val bRef = userDoc(uid).collection("budgets").document(bId)
+                    batch.set(
+                        bRef,
+                        mapOf(
+                            "userId" to uid,
+                            "categoryId" to catId,
+                            "monthKey" to currentMonth,
+                            "limitVnd" to limit,
+                            "rolloverEnabled" to true,
+                            "rolloverBalanceVnd" to 0.0,
+                            "alertThresholdPercent" to 80,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+
+            val sourceNames = sources.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct().take(20)
+            val profileUpdates = mutableMapOf<String, Any>(
+                "onboardingCompleted" to true,
+                "largeTextMode" to largeTextMode,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (sourceNames.isNotEmpty()) {
+                profileUpdates["incomeSources"] = sourceNames
+            }
+            if (totalInitialIncome > 0.0) {
+                profileUpdates["monthlyIncomeTarget"] = totalInitialIncome
+            }
+            batch.update(userDoc(uid), profileUpdates)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resetAllDataToClean(userId: String): Result<Unit> {
+        val path = "users/$userId/reset"
+        return try {
+            val uid = requireUserId(userId)
+            val subcollections = listOf(
+                "wallets",
+                "transactions",
+                "budgets",
+                "recurringBills",
+                "debts",
+                "goals",
+                "templates",
+                "wishlist"
+            )
+            val refsToDelete = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+            for (sub in subcollections) {
+                val docs = userDoc(uid).collection(sub).get().await()
+                docs.documents.forEach { refsToDelete.add(it.reference) }
+            }
+            refsToDelete.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
+            userDoc(uid).update(
+                mapOf(
+                    "onboardingCompleted" to false,
+                    "monthlyIncomeTarget" to 0.0,
+                    "noSpendStreak" to 0,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -253,6 +392,27 @@ class FinanceRepository(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun updatePersonalProfile(
+        userId: String,
+        displayName: String,
+        avatarUri: String,
+        incomeSources: List<String>,
+        monthlyIncomeTarget: Double
+    ): Result<Unit> {
+        val cleanName = displayName.trim().take(80)
+        val cleanAvatar = avatarUri.trim().take(500)
+        val cleanSources = incomeSources.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(20)
+        return updateProfilePreferences(
+            userId = userId,
+            updates = mapOf(
+                "displayName" to cleanName,
+                "avatarUri" to cleanAvatar,
+                "incomeSources" to cleanSources,
+                "monthlyIncomeTarget" to monthlyIncomeTarget.coerceAtLeast(0.0)
+            )
+        )
     }
 
     suspend fun saveWallet(userId: String, wallet: Wallet): Result<Unit> {

@@ -54,7 +54,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,9 +69,14 @@ import com.example.core.configureAppCheck
 import com.example.core.signOut
 import com.example.data.model.DarkThemeMode
 import com.example.data.model.FinanceTransaction
+import com.example.data.model.TxType
 import com.example.data.model.safeEnumValueOf
 import com.example.data.repository.FinanceRepository
 import com.example.ui.components.AddTransactionSheet
+import com.example.ui.components.InteractiveTourOverlay
+import com.example.ui.components.TourAnchorRegistry
+import com.example.ui.components.TourTargetId
+import com.example.ui.components.tourTarget
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BudgetsScreen
@@ -76,6 +84,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ToolDestination
 import com.example.ui.screens.ToolsHubScreen
 import com.example.ui.screens.TransactionsScreen
+import com.example.ui.screens.WelcomeGuideScreen
 import com.example.ui.state.AiCoachViewModel
 import com.example.ui.state.FinanceUiState
 import com.example.ui.state.FinanceViewModel
@@ -102,11 +111,11 @@ private enum class MainTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("Tổng quan", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
-    TRANSACTIONS("Giao dịch", Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong),
-    BUDGETS("Ngân sách", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-    ANALYTICS("Thống kê", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
-    TOOLS("Công cụ", Icons.Rounded.GridView, Icons.Outlined.GridView)
+    HOME("Trang chủ", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
+    TRANSACTIONS("Thu chi", Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong),
+    BUDGETS("Hạn mức", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    ANALYTICS("Biểu đồ", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
+    TOOLS("Tiện ích", Icons.Rounded.GridView, Icons.Outlined.GridView)
 }
 
 @Composable
@@ -163,7 +172,10 @@ private fun AuthenticatedAppShell(
     )
 
     val uiState by financeViewModel.uiState.collectAsStateWithLifecycle()
+    val showGuideOverlay by financeViewModel.showGuideOverlay.collectAsStateWithLifecycle()
+    val showLiveTour by financeViewModel.showLiveTour.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val tourRegistry = remember { TourAnchorRegistry() }
 
     LaunchedEffect(financeViewModel) {
         financeViewModel.messages.collect { msg ->
@@ -171,18 +183,23 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    val darkOverride = (uiState as? FinanceUiState.Ready)?.data?.profile?.darkThemeMode
+    val readyData = (uiState as? FinanceUiState.Ready)?.data
+    val darkOverride = readyData?.profile?.darkThemeMode
+    val largeTextMode = readyData?.profile?.largeTextMode == true
     val isDark = when (safeEnumValueOf(darkOverride, DarkThemeMode.SYSTEM)) {
         DarkThemeMode.LIGHT -> false
         DarkThemeMode.DARK -> true
         DarkThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
+    val showWelcomeGuide = readyData != null && (!readyData.profile.onboardingCompleted || showGuideOverlay)
+
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var activeToolSubScreen by remember { mutableStateOf(ToolDestination.HUB) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var addSheetInitialType by remember { mutableStateOf(TxType.EXPENSE) }
 
-    SoChiTieuTheme(darkTheme = isDark) {
+    SoChiTieuTheme(darkTheme = isDark, largeTextMode = largeTextMode) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 700.dp
 
@@ -190,9 +207,14 @@ private fun AuthenticatedAppShell(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = {
-                    if (uiState is FinanceUiState.Ready) {
+                    val showFab = readyData != null && !showWelcomeGuide && !showLiveTour &&
+                        currentTab in listOf(MainTab.TRANSACTIONS, MainTab.BUDGETS, MainTab.ANALYTICS)
+                    if (showFab) {
                         FloatingActionButton(
-                            onClick = { showAddSheet = true },
+                            onClick = {
+                                addSheetInitialType = TxType.EXPENSE
+                                showAddSheet = true
+                            },
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.testTag("fab_add_transaction")
@@ -202,10 +224,15 @@ private fun AuthenticatedAppShell(
                     }
                 },
                 bottomBar = {
-                    if (!useRail) {
-                        NavigationBar {
+                    if (!useRail && !showWelcomeGuide) {
+                        NavigationBar(tonalElevation = 2.dp) {
                             MainTab.entries.forEach { tab ->
                                 val selected = currentTab == tab
+                                val tourModifier = when (tab) {
+                                    MainTab.TRANSACTIONS -> Modifier.tourTarget(TourTargetId.NAV_TRANSACTIONS, tourRegistry)
+                                    MainTab.ANALYTICS -> Modifier.tourTarget(TourTargetId.NAV_ANALYTICS, tourRegistry)
+                                    else -> Modifier
+                                }
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
@@ -220,8 +247,17 @@ private fun AuthenticatedAppShell(
                                             contentDescription = tab.label
                                         )
                                     },
-                                    label = { Text(tab.label, maxLines = 1) },
-                                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = tourModifier.testTag("nav_${tab.name.lowercase()}")
                                 )
                             }
                         }
@@ -233,7 +269,7 @@ private fun AuthenticatedAppShell(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail) {
+                    if (useRail && !showWelcomeGuide) {
                         NavigationRail {
                             Spacer(modifier = Modifier.height(12.dp))
                             MainTab.entries.forEach { tab ->
@@ -252,7 +288,14 @@ private fun AuthenticatedAppShell(
                                             contentDescription = tab.label
                                         )
                                     },
-                                    label = { Text(tab.label) }
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -302,129 +345,209 @@ private fun AuthenticatedAppShell(
 
                                 is FinanceUiState.Ready -> {
                                     val data = state.data
-                                    when (currentTab) {
-                                        MainTab.HOME -> HomeScreen(
+                                    if (showWelcomeGuide) {
+                                        WelcomeGuideScreen(
                                             data = data,
-                                            onTogglePrivacy = { financeViewModel.togglePrivacyMode(data.profile.privacyMode) },
-                                            onQuickTemplateClick = { tpl ->
-                                                financeViewModel.addTransaction(
-                                                    FinanceTransaction(
-                                                        txType = tpl.txType,
-                                                        originalAmount = tpl.amountInVnd,
-                                                        currencyCode = "VND",
-                                                        exchangeRateToVnd = 1.0,
-                                                        amountInVnd = tpl.amountInVnd,
-                                                        walletId = tpl.walletId,
-                                                        categoryId = tpl.categoryId,
-                                                        subcategory = tpl.subcategory,
-                                                        note = tpl.title,
-                                                        occurredAtEpochMs = System.currentTimeMillis()
-                                                    ),
-                                                    data.wallets
-                                                )
+                                            isReopenedGuide = data.profile.onboardingCompleted,
+                                            onToggleLargeText = financeViewModel::toggleLargeTextMode,
+                                            onCompleteOnboarding = { largeText, sources, customCats, limits ->
+                                                financeViewModel.completeOnboarding(largeText, sources, customCats, limits)
                                             },
-                                            onPayBill = { bill ->
-                                                financeViewModel.payRecurringBill(
-                                                    bill,
-                                                    data.profile.exchangeRates,
-                                                    data.wallets
-                                                )
+                                            onResetToClean = financeViewModel::resetAllDataToClean,
+                                            onStartLiveTour = {
+                                                currentTab = MainTab.HOME
+                                                financeViewModel.startLiveTour()
                                             },
-                                            onOpenAddTransaction = { showAddSheet = true },
-                                            onOpenAnalytics = { currentTab = MainTab.ANALYTICS },
-                                            onOpenAiCoach = {
-                                                currentTab = MainTab.TOOLS
-                                                activeToolSubScreen = ToolDestination.AI_COACH
-                                            },
-                                            onOpenTransactions = { currentTab = MainTab.TRANSACTIONS }
+                                            onDismiss = financeViewModel::dismissGuide
                                         )
+                                    } else {
+                                        when (currentTab) {
+                                            MainTab.HOME -> HomeScreen(
+                                                data = data,
+                                                tourRegistry = tourRegistry,
+                                                onTogglePrivacy = { financeViewModel.togglePrivacyMode(data.profile.privacyMode) },
+                                                onQuickTemplateClick = { tpl ->
+                                                    financeViewModel.addTransaction(
+                                                        FinanceTransaction(
+                                                            txType = tpl.txType,
+                                                            originalAmount = tpl.amountInVnd,
+                                                            currencyCode = "VND",
+                                                            exchangeRateToVnd = 1.0,
+                                                            amountInVnd = tpl.amountInVnd,
+                                                            walletId = tpl.walletId,
+                                                            categoryId = tpl.categoryId,
+                                                            subcategory = tpl.subcategory,
+                                                            note = tpl.title,
+                                                            occurredAtEpochMs = System.currentTimeMillis()
+                                                        ),
+                                                        data.wallets
+                                                    )
+                                                },
+                                                onPayBill = { bill ->
+                                                    financeViewModel.payRecurringBill(
+                                                        bill,
+                                                        data.profile.exchangeRates,
+                                                        data.wallets
+                                                    )
+                                                },
+                                                onOpenAddTransaction = { type ->
+                                                    addSheetInitialType = type
+                                                    showAddSheet = true
+                                                },
+                                                onOpenGuide = {
+                                                    currentTab = MainTab.HOME
+                                                    financeViewModel.startLiveTour()
+                                                },
+                                                onOpenSettings = {
+                                                    currentTab = MainTab.TOOLS
+                                                    activeToolSubScreen = ToolDestination.SETTINGS
+                                                },
+                                                onOpenWallets = {
+                                                    currentTab = MainTab.TOOLS
+                                                    activeToolSubScreen = ToolDestination.WALLETS
+                                                },
+                                                onOpenBudgets = { currentTab = MainTab.BUDGETS },
+                                                onOpenBills = {
+                                                    currentTab = MainTab.TOOLS
+                                                    activeToolSubScreen = ToolDestination.BILLS
+                                                },
+                                                onOpenAnalytics = { currentTab = MainTab.ANALYTICS },
+                                                onOpenAiCoach = {
+                                                    currentTab = MainTab.TOOLS
+                                                    activeToolSubScreen = ToolDestination.AI_COACH
+                                                },
+                                                onOpenTransactions = { currentTab = MainTab.TRANSACTIONS }
+                                            )
 
-                                        MainTab.TRANSACTIONS -> TransactionsScreen(
-                                            data = data,
-                                            onUpdateFilter = financeViewModel::updateFilter,
-                                            onClearFilter = financeViewModel::clearFilter,
-                                            onDeleteTransaction = { tx ->
-                                                financeViewModel.deleteTransaction(tx, data.wallets)
-                                            },
-                                            onStatusMessage = { msg ->
-                                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                                            }
-                                        )
+                                            MainTab.TRANSACTIONS -> TransactionsScreen(
+                                                data = data,
+                                                onUpdateFilter = financeViewModel::updateFilter,
+                                                onClearFilter = financeViewModel::clearFilter,
+                                                onDeleteTransaction = { tx ->
+                                                    financeViewModel.deleteTransaction(tx, data.wallets)
+                                                },
+                                                onStatusMessage = { msg ->
+                                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                }
+                                            )
 
-                                        MainTab.BUDGETS -> BudgetsScreen(
-                                            data = data,
-                                            onSetBudgetMode = financeViewModel::setBudgetMode,
-                                            onSaveBudget = financeViewModel::saveBudget,
-                                            onDeleteBudget = financeViewModel::deleteBudget,
-                                            onSetIncomeTarget = financeViewModel::setMonthlyIncomeTarget,
-                                            onIncrementNoSpend = {
-                                                financeViewModel.incrementNoSpendStreak(data.profile.noSpendStreak)
-                                            },
-                                            onResetNoSpend = financeViewModel::resetNoSpendStreak,
-                                            onAddCoolingItem = financeViewModel::addCoolingItem,
-                                            onResolveCoolingItem = financeViewModel::resolveCoolingItem
-                                        )
+                                            MainTab.BUDGETS -> BudgetsScreen(
+                                                data = data,
+                                                onSetBudgetMode = financeViewModel::setBudgetMode,
+                                                onSaveBudget = financeViewModel::saveBudget,
+                                                onDeleteBudget = financeViewModel::deleteBudget,
+                                                onSetIncomeTarget = financeViewModel::setMonthlyIncomeTarget,
+                                                onIncrementNoSpend = {
+                                                    financeViewModel.incrementNoSpendStreak(data.profile.noSpendStreak)
+                                                },
+                                                onResetNoSpend = financeViewModel::resetNoSpendStreak,
+                                                onAddCoolingItem = financeViewModel::addCoolingItem,
+                                                onResolveCoolingItem = financeViewModel::resolveCoolingItem
+                                            )
 
-                                        MainTab.ANALYTICS -> AnalyticsScreen(
-                                            data = data,
-                                            onSelectPreset = financeViewModel::setTimePreset,
-                                            onSelectMonthKey = financeViewModel::setSelectedMonthKey
-                                        )
+                                            MainTab.ANALYTICS -> AnalyticsScreen(
+                                                data = data,
+                                                onSelectPreset = financeViewModel::setTimePreset,
+                                                onSelectMonthKey = financeViewModel::setSelectedMonthKey,
+                                                onSelectCustomRange = financeViewModel::setCustomDateRange,
+                                                onSelectWalletId = financeViewModel::setAnalyticsWalletId,
+                                                onDrillDown = { txType, categoryId, tag, walletId, startMs, endMs ->
+                                                    financeViewModel.drillDownToTransactions(
+                                                        txType = txType,
+                                                        categoryId = categoryId,
+                                                        tag = tag,
+                                                        walletId = walletId,
+                                                        startEpochMs = startMs,
+                                                        endEpochMs = endMs
+                                                    )
+                                                    currentTab = MainTab.TRANSACTIONS
+                                                },
+                                                onStatusMessage = { msg ->
+                                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                }
+                                            )
 
-                                        MainTab.TOOLS -> ToolsHubScreen(
-                                            data = data,
-                                            activeSubScreen = activeToolSubScreen,
-                                            onNavigateSubScreen = { activeToolSubScreen = it },
-                                            aiViewModel = aiViewModel,
-                                            userEmail = userEmail,
-                                            onSaveWallet = financeViewModel::saveWallet,
-                                            onDeleteWallet = financeViewModel::deleteWallet,
-                                            onUpdateRates = financeViewModel::updateExchangeRates,
-                                            onSaveBill = financeViewModel::saveRecurringBill,
-                                            onPayBill = { bill ->
-                                                financeViewModel.payRecurringBill(
-                                                    bill,
-                                                    data.profile.exchangeRates,
-                                                    data.wallets
-                                                )
-                                            },
-                                            onDeleteBill = financeViewModel::deleteRecurringBill,
-                                            onAddDebt = financeViewModel::addDebt,
-                                            onPayDebt = financeViewModel::recordDebtPayment,
-                                            onDeleteDebt = financeViewModel::deleteDebt,
-                                            onAddGoal = financeViewModel::addGoal,
-                                            onContributeGoal = financeViewModel::contributeGoal,
-                                            onDeleteGoal = financeViewModel::deleteGoal,
-                                            onSaveCategory = financeViewModel::saveCategory,
-                                            onTogglePrivacy = { financeViewModel.togglePrivacyMode(data.profile.privacyMode) },
-                                            onSelectTheme = financeViewModel::setDarkThemeMode,
-                                            onSignOut = {
-                                                signOut(credentialManager, scope)
-                                            },
-                                            onStatusMessage = { msg ->
-                                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                                            }
-                                        )
-                                    }
+                                            MainTab.TOOLS -> ToolsHubScreen(
+                                                data = data,
+                                                activeSubScreen = activeToolSubScreen,
+                                                onNavigateSubScreen = { activeToolSubScreen = it },
+                                                aiViewModel = aiViewModel,
+                                                userEmail = userEmail,
+                                                onSaveWallet = financeViewModel::saveWallet,
+                                                onDeleteWallet = financeViewModel::deleteWallet,
+                                                onUpdateRates = financeViewModel::updateExchangeRates,
+                                                onSaveBill = financeViewModel::saveRecurringBill,
+                                                onPayBill = { bill ->
+                                                    financeViewModel.payRecurringBill(
+                                                        bill,
+                                                        data.profile.exchangeRates,
+                                                        data.wallets
+                                                    )
+                                                },
+                                                onDeleteBill = financeViewModel::deleteRecurringBill,
+                                                onAddDebt = financeViewModel::addDebt,
+                                                onPayDebt = financeViewModel::recordDebtPayment,
+                                                onDeleteDebt = financeViewModel::deleteDebt,
+                                                onAddGoal = financeViewModel::addGoal,
+                                                onContributeGoal = financeViewModel::contributeGoal,
+                                                onDeleteGoal = financeViewModel::deleteGoal,
+                                                onSaveCategory = financeViewModel::saveCategory,
+                                                onTogglePrivacy = { financeViewModel.togglePrivacyMode(data.profile.privacyMode) },
+                                                onToggleLargeText = { financeViewModel.toggleLargeTextMode(data.profile.largeTextMode) },
+                                                onUpdateProfile = financeViewModel::updatePersonalProfile,
+                                                onOpenGuide = financeViewModel::openGuide,
+                                                onStartLiveTour = {
+                                                    currentTab = MainTab.HOME
+                                                    activeToolSubScreen = ToolDestination.HUB
+                                                    financeViewModel.startLiveTour()
+                                                },
+                                                onResetToClean = {
+                                                    financeViewModel.resetAllDataToClean()
+                                                    activeToolSubScreen = ToolDestination.HUB
+                                                    currentTab = MainTab.HOME
+                                                },
+                                                onSelectTheme = financeViewModel::setDarkThemeMode,
+                                                onSignOut = {
+                                                    signOut(credentialManager, scope)
+                                                },
+                                                onStatusMessage = { msg ->
+                                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                }
+                                            )
+                                        }
 
-                                    if (showAddSheet) {
-                                        AddTransactionSheet(
-                                            wallets = data.wallets,
-                                            categories = data.categories,
-                                            exchangeRates = data.profile.exchangeRates,
-                                            defaultCurrency = data.profile.defaultCurrency,
-                                            aiViewModel = aiViewModel,
-                                            onDismiss = { showAddSheet = false },
-                                            onSave = { tx ->
-                                                financeViewModel.addTransaction(tx, data.wallets)
-                                            }
-                                        )
+                                        if (showAddSheet) {
+                                            AddTransactionSheet(
+                                                wallets = data.wallets,
+                                                categories = data.categories,
+                                                exchangeRates = data.profile.exchangeRates,
+                                                defaultCurrency = data.profile.defaultCurrency,
+                                                initialTxType = addSheetInitialType,
+                                                aiViewModel = aiViewModel,
+                                                onDismiss = { showAddSheet = false },
+                                                onSave = { tx ->
+                                                    financeViewModel.addTransaction(tx, data.wallets)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            if (readyData != null && !showWelcomeGuide && showLiveTour) {
+                InteractiveTourOverlay(
+                    registry = tourRegistry,
+                    onEnsureHomeVisible = {
+                        currentTab = MainTab.HOME
+                        activeToolSubScreen = ToolDestination.HUB
+                    },
+                    onOpenSetupWizard = financeViewModel::openGuide,
+                    onFinish = financeViewModel::dismissLiveTour
+                )
             }
         }
     }

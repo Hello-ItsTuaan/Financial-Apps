@@ -24,10 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,12 +115,14 @@ fun InteractiveDonutChart(
     slices: List<DonutSlice>,
     totalExpenseVnd: Double,
     privacyMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    centerLabel: String = "Tổng cộng",
+    onInspectSlice: ((DonutSlice) -> Unit)? = null
 ) {
     if (slices.isEmpty()) {
         EmptyFinanceState(
-            title = "Chưa có dữ liệu chi tiêu",
-            subtitle = "Ghi nhận giao dịch chi tiêu để xem biểu đồ phân bổ theo danh mục.",
+            title = "Chưa có dữ liệu trong kỳ",
+            subtitle = "Ghi nhận giao dịch hoặc điều chỉnh bộ lọc thời gian/ví để xem biểu đồ phân bổ.",
             modifier = modifier
         )
         return
@@ -192,7 +198,7 @@ fun InteractiveDonutChart(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                 Text(
-                    text = activeSlice?.label ?: "Tổng chi",
+                    text = activeSlice?.label ?: centerLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -206,7 +212,7 @@ fun InteractiveDonutChart(
                     ),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -257,6 +263,52 @@ fun InteractiveDonutChart(
                 }
             }
         }
+
+        if (activeSlice != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            val sliceColor = IconCatalog.parseColor(activeSlice.colorHex)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = sliceColor.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${activeSlice.label} • ${(activeSlice.percentage * 100).toInt()}%",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val countInfo = if (activeSlice.txCount > 0) {
+                            val avg = activeSlice.amountVnd / activeSlice.txCount
+                            "${activeSlice.txCount} giao dịch • TB ${CurrencyFormatter.formatCompactVnd(avg, privacyMode)}/lần"
+                        } else {
+                            CurrencyFormatter.formatVnd(activeSlice.amountVnd, privacyMode)
+                        }
+                        Text(
+                            text = countInfo,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (onInspectSlice != null) {
+                        TextButton(onClick = { onInspectSlice(activeSlice) }) {
+                            Text("Xem GD")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Xem giao dịch của ${activeSlice.label}",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -264,7 +316,8 @@ fun InteractiveDonutChart(
 fun GroupedIncomeExpenseBarChart(
     points: List<BarPeriodPoint>,
     privacyMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onInspectPeriod: ((BarPeriodPoint) -> Unit)? = null
 ) {
     var selectedIdx by remember(points) { mutableIntStateOf(points.lastIndex.coerceAtLeast(0)) }
     val maxVal = remember(points) {
@@ -283,26 +336,41 @@ fun GroupedIncomeExpenseBarChart(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Tháng ${activePoint.label}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Thu: ${CurrencyFormatter.formatCompactVnd(activePoint.incomeVnd, privacyMode)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
-                        color = IncomeGreen
+                        text = "Kỳ ${activePoint.label}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "Chi: ${CurrencyFormatter.formatCompactVnd(activePoint.expenseVnd, privacyMode)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
-                        color = ExpenseCoral
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Thu: ${CurrencyFormatter.formatCompactVnd(activePoint.incomeVnd, privacyMode)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
+                            color = IncomeGreen
+                        )
+                        Text(
+                            text = "Chi: ${CurrencyFormatter.formatCompactVnd(activePoint.expenseVnd, privacyMode)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
+                            color = ExpenseCoral
+                        )
+                    }
+                }
+                if (onInspectPeriod != null && activePoint.startEpochMs > 0L &&
+                    (activePoint.incomeCount + activePoint.expenseCount) > 0
+                ) {
+                    TextButton(onClick = { onInspectPeriod(activePoint) }) {
+                        Text("Xem (${activePoint.incomeCount + activePoint.expenseCount})")
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Xem giao dịch kỳ ${activePoint.label}",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -374,7 +442,7 @@ fun GroupedIncomeExpenseBarChart(
                 Text(
                     text = pt.label,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (idx == selectedIdx) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (idx == selectedIdx) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (idx == selectedIdx) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -391,7 +459,8 @@ fun GroupedIncomeExpenseBarChart(
 fun AssetTrendLineChart(
     points: List<LineTrendPoint>,
     privacyMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPercentage: Boolean = false
 ) {
     if (points.isEmpty()) return
     var selectedIdx by remember(points) { mutableIntStateOf(points.lastIndex) }
@@ -417,11 +486,16 @@ fun AssetTrendLineChart(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val formattedVal = if (isPercentage) {
+                    if (privacyMode) "••%" else "${currentPt.valueVnd.toInt()}%"
+                } else {
+                    CurrencyFormatter.formatVnd(currentPt.valueVnd, privacyMode)
+                }
                 Text(
-                    text = CurrencyFormatter.formatVnd(currentPt.valueVnd, privacyMode),
+                    text = formattedVal,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = lineColor
                 )
@@ -512,7 +586,7 @@ fun AssetTrendLineChart(
                     text = pt.label,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (idx == selectedIdx) lineColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (idx == selectedIdx) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (idx == selectedIdx) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
         }
@@ -523,7 +597,8 @@ fun AssetTrendLineChart(
 fun SpendingHeatmapCalendar(
     days: List<HeatmapDay>,
     privacyMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onInspectDay: ((HeatmapDay) -> Unit)? = null
 ) {
     var selectedDay by remember(days) { mutableStateOf<HeatmapDay?>(null) }
     val baseColor = MaterialTheme.colorScheme.primary
@@ -531,12 +606,28 @@ fun SpendingHeatmapCalendar(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (selectedDay != null) {
-            Text(
-                text = "Ngày ${selectedDay!!.dayOfMonth}: ${CurrencyFormatter.formatVnd(selectedDay!!.amountVnd, privacyMode)}",
-                style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            val d = selectedDay!!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ngày ${d.dayOfMonth}: ${CurrencyFormatter.formatVnd(d.amountVnd, privacyMode)} (${d.txCount} GD)",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                if (onInspectDay != null && d.txCount > 0 && d.dateStartMs > 0L) {
+                    TextButton(onClick = { onInspectDay(d) }) {
+                        Text("Xem GD", maxLines = 1)
+                    }
+                }
+            }
         }
 
         val rows = days.chunked(7)
@@ -570,7 +661,7 @@ fun SpendingHeatmapCalendar(
                             Text(
                                 text = day.dayOfMonth.toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (day.amountVnd > 0) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (day.amountVnd > 0) FontWeight.Medium else FontWeight.Normal,
                                 color = if (day.intensity > 0.5f) Color.White else MaterialTheme.colorScheme.onSurface
                             )
                         }

@@ -20,17 +20,17 @@ object DefaultSeedData {
             name = "Ví tiền mặt",
             walletType = WalletType.CASH.name,
             currencyCode = "VND",
-            balance = 2_500_000.0,
+            balance = 0.0,
             creditLimit = 0.0,
             colorHex = "#059669",
             iconName = "payments"
         ),
         Wallet(
             id = "wallet_bank",
-            name = "Ngân hàng chính",
+            name = "Ngân hàng (Lương công ty)",
             walletType = WalletType.BANK.name,
             currencyCode = "VND",
-            balance = 24_000_000.0,
+            balance = 0.0,
             creditLimit = 0.0,
             colorHex = "#0284C7",
             iconName = "account_balance"
@@ -40,31 +40,36 @@ object DefaultSeedData {
             name = "Ví điện tử",
             walletType = WalletType.EWALLET.name,
             currencyCode = "VND",
-            balance = 1_850_000.0,
+            balance = 0.0,
             creditLimit = 0.0,
             colorHex = "#7C3AED",
             iconName = "smartphone"
         ),
         Wallet(
-            id = "wallet_credit",
-            name = "Thẻ tín dụng",
-            walletType = WalletType.CREDIT_CARD.name,
-            currencyCode = "VND",
-            balance = -1_200_000.0,
-            creditLimit = 30_000_000.0,
-            colorHex = "#D97706",
-            iconName = "credit_card"
-        ),
-        Wallet(
             id = "wallet_savings",
-            name = "Quỹ dự phòng",
+            name = "Quỹ tiết kiệm",
             walletType = WalletType.SAVINGS.name,
             currencyCode = "VND",
-            balance = 45_000_000.0,
+            balance = 0.0,
             creditLimit = 0.0,
             colorHex = "#0D9488",
             iconName = "savings"
         )
+    )
+
+    data class MoneySourcePreset(
+        val id: String,
+        val label: String,
+        val walletType: WalletType,
+        val isIncomeSource: Boolean,
+        val categoryId: String
+    )
+
+    val onboardingSourcePresets = listOf(
+        MoneySourcePreset("src_salary", "Lương công ty", WalletType.BANK, true, "cat_salary"),
+        MoneySourcePreset("src_side", "Làm thêm / Kinh doanh", WalletType.EWALLET, true, "cat_side_income"),
+        MoneySourcePreset("src_cash", "Tiền mặt đang giữ", WalletType.CASH, false, "cat_other_income"),
+        MoneySourcePreset("src_savings", "Tiền tiết kiệm / Lương hưu", WalletType.SAVINGS, true, "cat_other_income")
     )
 
     val defaultCategories = listOf(

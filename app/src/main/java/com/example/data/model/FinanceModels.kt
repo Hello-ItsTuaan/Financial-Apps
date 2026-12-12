@@ -26,9 +26,9 @@ enum class WalletType(val label: String) {
 }
 
 enum class BudgetMode(val label: String) {
-    CATEGORY("Theo danh mục"),
-    RULE_50_30_20("Quy tắc 50/30/20"),
-    ZERO_BASED("Zero-Based")
+    CATEGORY("Danh mục"),
+    RULE_50_30_20("50/30/20"),
+    ZERO_BASED("Phân bổ hết")
 }
 
 enum class RuleGroup(val label: String) {
@@ -71,19 +71,33 @@ enum class DarkThemeMode(val label: String) {
     DARK("Giao diện tối")
 }
 
+enum class AvatarPreset(val key: String, val label: String, val bgHex: String) {
+    ELDER_MAN("preset:elder_man", "Bác trai", "#059669"),
+    ELDER_WOMAN("preset:elder_woman", "Bác gái", "#0D9488"),
+    OFFICE("preset:office", "Công sở", "#0284C7"),
+    BUSINESS("preset:business", "Kinh doanh", "#D97706"),
+    FAMILY("preset:family", "Gia đình", "#7C3AED"),
+    SAVINGS("preset:savings", "Tích lũy", "#10B981")
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val displayName: String = "",
+    val avatarUri: String = "",
+    val incomeSources: List<String> = emptyList(),
     val defaultCurrency: String = "VND",
     val budgetMode: String = BudgetMode.CATEGORY.name,
-    val monthlyIncomeTarget: Double = 25_000_000.0,
+    val monthlyIncomeTarget: Double = 0.0,
     val privacyMode: Boolean = false,
     val darkThemeMode: String = DarkThemeMode.SYSTEM.name,
     val noSpendStreak: Int = 0,
     val exchangeRates: Map<String, Double> = DefaultSeedData.defaultExchangeRates,
     val seeded: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val largeTextMode: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

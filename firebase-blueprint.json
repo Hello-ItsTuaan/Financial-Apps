@@ -6,6 +6,9 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User-customized display name." },
+        "avatarUri": { "type": "string", "description": "Avatar preset identifier or local file URI." },
+        "incomeSources": { "type": "array", "description": "List of user personal income source labels." },
         "defaultCurrency": { "type": "string", "description": "Primary currency code (e.g. VND)." },
         "budgetMode": { "type": "string", "enum": ["CATEGORY", "RULE_50_30_20", "ZERO_BASED"] },
         "monthlyIncomeTarget": { "type": "number", "description": "Target monthly income in VND." },
@@ -13,7 +16,9 @@
         "darkThemeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
         "noSpendStreak": { "type": "integer", "description": "Consecutive no-spend days." },
         "exchangeRates": { "type": "object", "description": "Map of currency code to VND exchange rate." },
-        "seeded": { "type": "boolean", "description": "Whether default wallets and categories were initialized." },
+        "seeded": { "type": "boolean", "description": "Whether default categories were initialized." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether user completed or skipped the welcome guide." },
+        "largeTextMode": { "type": "boolean", "description": "Whether elderly-friendly large text mode is enabled." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
       },

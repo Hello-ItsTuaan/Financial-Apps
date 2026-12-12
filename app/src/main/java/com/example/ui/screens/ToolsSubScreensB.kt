@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,22 +20,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,26 +58,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.CurrencyFormatter
 import com.example.core.ExportManager
+import com.example.data.model.AvatarPreset
 import com.example.data.model.Category
 import com.example.data.model.DarkThemeMode
 import com.example.data.model.RuleGroup
 import com.example.data.model.TxType
 import com.example.data.model.safeEnumValueOf
+import com.example.ui.components.ProfileAvatarView
+import com.example.ui.components.persistAvatarToInternalStorage
 import com.example.ui.state.AiCoachUiState
 import com.example.ui.state.AiCoachViewModel
 import com.example.ui.state.AnalyticsEngine
 import com.example.ui.state.FinanceDashboardData
+import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.JetBrainsMonoFamily
 
 @Composable
@@ -115,7 +139,7 @@ fun CalculatorsScreen(data: FinanceDashboardData) {
                         text = "${"%.1f".format(runwayMonths)} tháng",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -200,11 +224,17 @@ fun CategoryManagerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Phân loại Danh mục (${data.categories.size})", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Phân loại Danh mục (${data.categories.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(onClick = { showAdd = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Thêm nhóm")
+                    Text("Thêm nhóm", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -323,7 +353,10 @@ fun AiCoachScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Trợ lý Tài chính AI", style = MaterialTheme.typography.titleLarge)
@@ -444,11 +477,23 @@ fun AiCoachScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsExportScreen(
     data: FinanceDashboardData,
     userEmail: String?,
     onTogglePrivacy: () -> Unit,
+    onToggleLargeText: () -> Unit,
+    onUpdateProfile: (
+        displayName: String,
+        avatarUri: String,
+        incomeSources: List<String>,
+        monthlyIncomeTarget: Double
+    ) -> Unit,
+    onOpenWallets: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onStartLiveTour: () -> Unit,
+    onResetToClean: () -> Unit,
     onSelectTheme: (DarkThemeMode) -> Unit,
     onSignOut: () -> Unit,
     onStatusMessage: (String) -> Unit
@@ -458,15 +503,328 @@ fun SettingsExportScreen(
     val catMap = data.categories.associateBy { it.id }
     val walletMap = data.wallets.associateBy { it.id }
 
+    var displayNameInput by remember(data.profile.displayName) {
+        mutableStateOf(
+            data.profile.displayName.ifBlank { userEmail?.substringBefore("@").orEmpty() }
+        )
+    }
+    var avatarUriInput by remember(data.profile.avatarUri) {
+        mutableStateOf(data.profile.avatarUri.ifBlank { AvatarPreset.ELDER_MAN.key })
+    }
+    var monthlyIncomeInput by remember(data.profile.monthlyIncomeTarget) {
+        mutableStateOf(
+            if (data.profile.monthlyIncomeTarget > 0) {
+                data.profile.monthlyIncomeTarget.toLong().toString()
+            } else {
+                ""
+            }
+        )
+    }
+    val selectedIncomeSources = remember(data.profile.incomeSources) {
+        mutableStateListOf<String>().apply { addAll(data.profile.incomeSources) }
+    }
+    var customIncomeSourceInput by remember { mutableStateOf("") }
+    var showAvatarDialog by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    val avatarPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedPath = persistAvatarToInternalStorage(context, uri)
+            if (savedPath != null) {
+                avatarUriInput = savedPath
+                showAvatarDialog = false
+                onUpdateProfile(
+                    displayNameInput,
+                    savedPath,
+                    selectedIncomeSources.toList(),
+                    monthlyIncomeInput.toDoubleOrNull() ?: 0.0
+                )
+            } else {
+                onStatusMessage("Không thể lưu ảnh đã chọn, vui lòng thử ảnh khác.")
+            }
+        }
+    }
+
+    val suggestedSources = remember {
+        listOf(
+            "Lương công ty",
+            "Làm thêm / Kinh doanh",
+            "Lương hưu",
+            "Cho thuê tài sản",
+            "Gia đình / Con cháu gửi",
+            "Lãi tiết kiệm"
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Xuất báo cáo & Cài đặt", style = MaterialTheme.typography.titleLarge)
+            Text("Cài đặt & Hồ sơ cá nhân", style = MaterialTheme.typography.titleLarge)
         }
 
+        // 1. Personal Profile Card (Avatar, Display Name, Income Sources)
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Thông tin cá nhân & Nguồn thu", style = MaterialTheme.typography.titleMedium)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ProfileAvatarView(
+                            avatarUri = avatarUriInput,
+                            displayName = displayNameInput,
+                            size = if (data.profile.largeTextMode) 80.dp else 68.dp,
+                            modifier = Modifier.clickable { showAvatarDialog = true }
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = displayNameInput.ifBlank { "Chưa đặt tên" },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = userEmail ?: "Tài khoản Google",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FilledTonalButton(
+                                onClick = { showAvatarDialog = true },
+                                modifier = Modifier.testTag("settings_change_avatar_button")
+                            ) {
+                                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Đổi ảnh đại diện", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = displayNameInput,
+                        onValueChange = { displayNameInput = it },
+                        label = { Text("Tên hiển thị của bạn") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_display_name_input")
+                    )
+
+                    HorizontalDivider()
+
+                    Text("Nguồn thu nhập của bạn", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Chọn hoặc tự nhập các nguồn tiền vào (lương công ty, làm thêm, lương hưu...) để theo dõi rõ ràng.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (suggestedSources + selectedIncomeSources).distinct().forEach { src ->
+                            val isSelected = selectedIncomeSources.contains(src)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    if (isSelected) selectedIncomeSources.remove(src)
+                                    else selectedIncomeSources.add(src)
+                                },
+                                leadingIcon = if (isSelected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                label = { Text(src) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customIncomeSourceInput,
+                            onValueChange = { customIncomeSourceInput = it },
+                            label = { Text("Thêm nguồn thu khác") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                val clean = customIncomeSourceInput.trim()
+                                if (clean.isNotEmpty() && !selectedIncomeSources.contains(clean)) {
+                                    selectedIncomeSources.add(clean)
+                                    customIncomeSourceInput = ""
+                                }
+                            },
+                            enabled = customIncomeSourceInput.isNotBlank(),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Thêm", maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = monthlyIncomeInput,
+                        onValueChange = { raw -> monthlyIncomeInput = raw.filter { it.isDigit() } },
+                        label = { Text("Thu nhập dự kiến mỗi tháng (VND)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onUpdateProfile(
+                                    displayNameInput,
+                                    avatarUriInput,
+                                    selectedIncomeSources.toList(),
+                                    monthlyIncomeInput.toDoubleOrNull() ?: 0.0
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(50.dp)
+                                .testTag("settings_save_profile_button")
+                        ) {
+                            Text("Lưu thông tin", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenWallets,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                        ) {
+                            Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Sửa ví", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Elderly Mode ON/OFF Card
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleLargeText() }
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.TextFields,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text("Chế độ Người lớn tuổi", style = MaterialTheme.typography.titleMedium)
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (data.profile.largeTextMode) IncomeGreen.copy(alpha = 0.18f)
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = if (data.profile.largeTextMode) "ĐANG BẬT (ON)" else "ĐANG TẮT (OFF)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (data.profile.largeTextMode) IncomeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Switch(
+                            checked = data.profile.largeTextMode,
+                            onCheckedChange = { onToggleLargeText() },
+                            modifier = Modifier.testTag("settings_elderly_mode_switch")
+                        )
+                    }
+                    Text(
+                        text = "Phóng to cỡ chữ toàn bộ ứng dụng, tăng khoảng cách dòng và phóng to các nút Tiền vào / Tiền ra giúp dễ đọc và bấm chính xác.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 3. Appearance & Privacy
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Chế độ Riêng tư", style = MaterialTheme.typography.titleMedium)
+                            Text("Che toàn bộ số tiền trên màn hình", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = data.profile.privacyMode, onCheckedChange = { onTogglePrivacy() })
+                    }
+
+                    Text("Chế độ giao diện", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DarkThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = currentTheme == mode,
+                                onClick = { onSelectTheme(mode) },
+                                label = { Text(mode.label, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Export Reports
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -488,11 +846,11 @@ fun SettingsExportScreen(
                                 ).onSuccess { onStatusMessage("Đã xuất PDF: $it") }
                                     .onFailure { onStatusMessage("Lỗi xuất PDF: ${it.localizedMessage}") }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(48.dp)
                         ) {
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Xuất PDF")
+                            Text("Xuất PDF", maxLines = 1, softWrap = false)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -504,49 +862,55 @@ fun SettingsExportScreen(
                                 ).onSuccess { onStatusMessage("Đã xuất Excel CSV: $it") }
                                     .onFailure { onStatusMessage("Lỗi xuất Excel: ${it.localizedMessage}") }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(48.dp)
                         ) {
                             Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Xuất Excel")
+                            Text("Xuất Excel", maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
         }
 
+        // 5. Guide & Clean Reset
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Hướng dẫn & Làm mới dữ liệu", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = onStartLiveTour,
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Chế độ Riêng tư", style = MaterialTheme.typography.titleMedium)
-                            Text("Che toàn bộ số tiền trên màn hình", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = data.profile.privacyMode, onCheckedChange = { onTogglePrivacy() })
+                        Icon(Icons.Rounded.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xem Tour hướng dẫn trực tiếp (Hoạt ảnh)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-
-                    Text("Chế độ giao diện", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DarkThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = currentTheme == mode,
-                                onClick = { onSelectTheme(mode) },
-                                label = { Text(mode.label) }
-                            )
-                        }
+                    FilledTonalButton(
+                        onClick = onOpenGuide,
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Icon(Icons.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Mở Thiết lập Ví & Khoản chi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { showResetDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xóa hết dữ liệu về 0 ₫ sạch")
                     }
                 }
             }
         }
 
+        // 6. Account Sync & Sign Out
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -561,7 +925,7 @@ fun SettingsExportScreen(
                     )
                     OutlinedButton(
                         onClick = onSignOut,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -570,5 +934,91 @@ fun SettingsExportScreen(
                 }
             }
         }
+    }
+
+    if (showAvatarDialog) {
+        AlertDialog(
+            onDismissRequest = { showAvatarDialog = false },
+            title = { Text("Chọn ảnh đại diện") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = {
+                            avatarPhotoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Chọn ảnh từ thư viện máy")
+                    }
+                    Text("Hoặc chọn biểu tượng có sẵn:", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AvatarPreset.entries.forEach { preset ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable {
+                                        avatarUriInput = preset.key
+                                        showAvatarDialog = false
+                                        onUpdateProfile(
+                                            displayNameInput,
+                                            preset.key,
+                                            selectedIncomeSources.toList(),
+                                            monthlyIncomeInput.toDoubleOrNull() ?: 0.0
+                                        )
+                                    }
+                                    .padding(4.dp)
+                            ) {
+                                ProfileAvatarView(
+                                    avatarUri = preset.key,
+                                    displayName = preset.label,
+                                    size = 54.dp,
+                                    borderColor = if (avatarUriInput == preset.key) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(preset.label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAvatarDialog = false }) { Text("Đóng") }
+            }
+        )
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("Xóa hết dữ liệu về 0 ₫?") },
+            text = {
+                Text("Toàn bộ ví, giao dịch, ngân sách và hóa đơn sẽ được xóa sạch để bạn bắt đầu lại từ 0 ₫ cùng hướng dẫn thiết lập.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetDialog = false
+                        onResetToClean()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Xóa về 0 ₫")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text("Hủy") }
+            }
+        )
     }
 }

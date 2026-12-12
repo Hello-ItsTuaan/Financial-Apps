@@ -103,13 +103,15 @@ test("UserProfile create, update, shadow-field rejection, and future timestamp r
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
       defaultCurrency: "VND",
-      budgetMode: "RULE_50_30_20",
-      monthlyIncomeTarget: 25000000,
+      budgetMode: "CATEGORY",
+      monthlyIncomeTarget: 0,
       privacyMode: false,
       darkThemeMode: "SYSTEM",
-      noSpendStreak: 3,
+      noSpendStreak: 0,
       exchangeRates: { VND: 1.0, USD: 25400.0 },
       seeded: true,
+      onboardingCompleted: false,
+      largeTextMode: false,
       createdAt: past,
       updatedAt: past,
     })
@@ -118,8 +120,13 @@ test("UserProfile create, update, shadow-field rejection, and future timestamp r
   // Partial update allowed
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Bác Minh Tuấn",
+      avatarUri: "preset:elder_man",
+      incomeSources: ["Lương hưu", "Cho thuê phòng"],
       privacyMode: true,
       noSpendStreak: 4,
+      onboardingCompleted: true,
+      largeTextMode: true,
       updatedAt: tsPast(1000),
     })
   );

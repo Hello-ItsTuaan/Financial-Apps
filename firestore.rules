@@ -43,6 +43,11 @@ service cloud.firestore {
              data.noSpendStreak is int && data.noSpendStreak >= 0 && data.noSpendStreak <= 10000 &&
              data.exchangeRates is map && data.exchangeRates.size() <= 20 &&
              data.seeded is bool &&
+             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+             (!('largeTextMode' in data) || data.largeTextMode is bool) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 500)) &&
+             (!('incomeSources' in data) || (data.incomeSources is list && data.incomeSources.size() <= 20 && (data.incomeSources.size() == 0 || data.incomeSources[0] is string))) &&
              hasValidTimestamps(data);
     }
 
@@ -170,14 +175,14 @@ service cloud.firestore {
 
       allow create: if isOwner(userId) && isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'defaultCurrency', 'budgetMode', 'monthlyIncomeTarget', 'privacyMode', 'darkThemeMode', 'noSpendStreak', 'exchangeRates', 'seeded', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'defaultCurrency', 'budgetMode', 'monthlyIncomeTarget', 'privacyMode', 'darkThemeMode', 'noSpendStreak', 'exchangeRates', 'seeded', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarUri', 'incomeSources', 'defaultCurrency', 'budgetMode', 'monthlyIncomeTarget', 'privacyMode', 'darkThemeMode', 'noSpendStreak', 'exchangeRates', 'seeded', 'onboardingCompleted', 'largeTextMode', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) && isValidId(userId) &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['defaultCurrency', 'budgetMode', 'monthlyIncomeTarget', 'privacyMode', 'darkThemeMode', 'noSpendStreak', 'exchangeRates', 'seeded', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUri', 'incomeSources', 'defaultCurrency', 'budgetMode', 'monthlyIncomeTarget', 'privacyMode', 'darkThemeMode', 'noSpendStreak', 'exchangeRates', 'seeded', 'onboardingCompleted', 'largeTextMode', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 

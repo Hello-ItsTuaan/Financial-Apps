@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,18 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Card
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Category
 import com.example.data.model.DarkThemeMode
@@ -58,7 +61,7 @@ import com.example.ui.theme.VioletAccent
 import com.example.ui.theme.WarningAmber
 
 enum class ToolDestination(val title: String) {
-    HUB("Công cụ & Trợ lý AI"),
+    HUB("Tiện ích & Cài đặt"),
     WALLETS("Đa ví & Tiền tệ"),
     BILLS("Hóa đơn định kỳ"),
     DEBTS("Sổ Nợ & Cho vay"),
@@ -66,15 +69,15 @@ enum class ToolDestination(val title: String) {
     CALCULATORS("Máy tính Tài chính"),
     CATEGORIES("Danh mục Chi tiết"),
     AI_COACH("Trợ lý AI Gemini"),
-    SETTINGS("Xuất Báo cáo & Cài đặt")
+    SETTINGS("Hồ sơ & Cài đặt")
 }
 
-private data class ToolTile(
-    val destination: ToolDestination,
+private data class ToolRowSpec(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val accent: Color
+    val accent: Color,
+    val onClick: () -> Unit
 )
 
 @Composable
@@ -98,6 +101,11 @@ fun ToolsHubScreen(
     onDeleteGoal: (String) -> Unit,
     onSaveCategory: (Category) -> Unit,
     onTogglePrivacy: () -> Unit,
+    onToggleLargeText: () -> Unit,
+    onUpdateProfile: (String, String, List<String>, Double) -> Unit,
+    onOpenGuide: () -> Unit,
+    onStartLiveTour: () -> Unit,
+    onResetToClean: () -> Unit,
     onSelectTheme: (DarkThemeMode) -> Unit,
     onSignOut: () -> Unit,
     onStatusMessage: (String) -> Unit
@@ -116,7 +124,13 @@ fun ToolsHubScreen(
                 IconButton(onClick = { onNavigateSubScreen(ToolDestination.HUB) }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
                 }
-                Text(activeSubScreen.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = activeSubScreen.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Box(modifier = Modifier.weight(1f)) {
                 when (activeSubScreen) {
@@ -157,6 +171,12 @@ fun ToolsHubScreen(
                         data = data,
                         userEmail = userEmail,
                         onTogglePrivacy = onTogglePrivacy,
+                        onToggleLargeText = onToggleLargeText,
+                        onUpdateProfile = onUpdateProfile,
+                        onOpenWallets = { onNavigateSubScreen(ToolDestination.WALLETS) },
+                        onOpenGuide = onOpenGuide,
+                        onStartLiveTour = onStartLiveTour,
+                        onResetToClean = onResetToClean,
                         onSelectTheme = onSelectTheme,
                         onSignOut = onSignOut,
                         onStatusMessage = onStatusMessage
@@ -168,108 +188,158 @@ fun ToolsHubScreen(
         return
     }
 
-    val tiles = listOf(
-        ToolTile(
-            ToolDestination.AI_COACH,
+    val dailyTools = listOf(
+        ToolRowSpec(
+            "Đa ví & Quy đổi tiền tệ",
+            "${data.wallets.size} ví • Tiền mặt, Ngân hàng, Ngoại tệ",
+            Icons.Rounded.AccountBalanceWallet,
+            TransferBlue
+        ) { onNavigateSubScreen(ToolDestination.WALLETS) },
+        ToolRowSpec(
+            "Hóa đơn định kỳ & Nhắc lịch",
+            "${data.bills.size} hóa đơn theo dõi",
+            Icons.AutoMirrored.Rounded.ReceiptLong,
+            WarningAmber
+        ) { onNavigateSubScreen(ToolDestination.BILLS) },
+        ToolRowSpec(
+            "Phân loại Danh mục",
+            "${data.categories.size} nhóm thu chi & nhóm con",
+            Icons.Rounded.Category,
+            EmeraldPrimary
+        ) { onNavigateSubScreen(ToolDestination.CATEGORIES) }
+    )
+
+    val planningTools = listOf(
+        ToolRowSpec(
             "Trợ lý AI Tài chính",
             "Phân tích thói quen & gợi ý tiết kiệm",
             Icons.Rounded.AutoAwesome,
             EmeraldPrimary
-        ),
-        ToolTile(
-            ToolDestination.WALLETS,
-            "Đa ví & Ngoại tệ",
-            "${data.wallets.size} ví • Quy đổi 7 tiền tệ",
-            Icons.Rounded.AccountBalanceWallet,
-            TransferBlue
-        ),
-        ToolTile(
-            ToolDestination.BILLS,
-            "Hóa đơn định kỳ",
-            "${data.bills.size} hóa đơn • Nhắc thanh toán",
-            Icons.AutoMirrored.Rounded.ReceiptLong,
-            WarningAmber
-        ),
-        ToolTile(
-            ToolDestination.DEBTS,
-            "Sổ Nợ & Cho vay",
-            "${data.debts.size} khoản theo dõi",
-            Icons.Rounded.Handshake,
-            VioletAccent
-        ),
-        ToolTile(
-            ToolDestination.GOALS,
+        ) { onNavigateSubScreen(ToolDestination.AI_COACH) },
+        ToolRowSpec(
             "Mục tiêu Tiết kiệm",
             "${data.goals.size} quỹ tích lũy",
             Icons.Rounded.Savings,
             IncomeGreen
-        ),
-        ToolTile(
-            ToolDestination.CALCULATORS,
-            "Máy tính Tài chính",
-            "Lãi kép • Trả góp EMI • Dự phòng",
+        ) { onNavigateSubScreen(ToolDestination.GOALS) },
+        ToolRowSpec(
+            "Sổ Nợ & Cho vay",
+            "${data.debts.size} khoản công nợ",
+            Icons.Rounded.Handshake,
+            VioletAccent
+        ) { onNavigateSubScreen(ToolDestination.DEBTS) },
+        ToolRowSpec(
+            "Máy tính Lãi kép & Trả góp",
+            "Tính lãi tiết kiệm, EMI, quỹ dự phòng",
             Icons.Rounded.Calculate,
             TealAccent
-        ),
-        ToolTile(
-            ToolDestination.CATEGORIES,
-            "Phân loại Danh mục",
-            "${data.categories.size} nhóm & nhóm con",
-            Icons.Rounded.Category,
-            EmeraldPrimary
-        ),
-        ToolTile(
-            ToolDestination.SETTINGS,
-            "PDF/Excel & Cài đặt",
-            "Xuất báo cáo • Sáng/Tối • Bảo mật",
-            Icons.Rounded.Tune,
-            TransferBlue
-        )
+        ) { onNavigateSubScreen(ToolDestination.CALCULATORS) }
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = "Trung tâm Công cụ & Trợ lý AI",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 160.dp),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize()
+    val systemTools = listOf(
+        ToolRowSpec(
+            "Hồ sơ cá nhân & Cài đặt",
+            "Avatar, Nguồn thu, Chế độ Người lớn tuổi ON/OFF",
+            Icons.Rounded.Tune,
+            TransferBlue
+        ) { onNavigateSubScreen(ToolDestination.SETTINGS) },
+        ToolRowSpec(
+            "Tour hướng dẫn trực tiếp (Hoạt ảnh)",
+            "Chỉ dẫn từng nút ngay trên màn hình thật",
+            Icons.Rounded.PlayCircleOutline,
+            IncomeGreen
+        ) { onStartLiveTour() },
+        ToolRowSpec(
+            "Thiết lập Ví & Khoản chi từ đầu",
+            "Hướng dẫn chọn nguồn tiền hoặc đưa về 0 ₫",
+            Icons.Rounded.HelpOutline,
+            EmeraldPrimary
+        ) { onOpenGuide() }
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Tiện ích & Cài đặt", style = MaterialTheme.typography.titleLarge)
+        }
+        item {
+            ToolSectionHeader("Quản lý hàng ngày")
+        }
+        items(dailyTools.size) { idx -> ToolListCard(dailyTools[idx]) }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            ToolSectionHeader("Kế hoạch & Trợ lý thông minh")
+        }
+        items(planningTools.size) { idx -> ToolListCard(planningTools[idx]) }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            ToolSectionHeader("Cá nhân hóa & Hướng dẫn")
+        }
+        items(systemTools.size) { idx -> ToolListCard(systemTools[idx]) }
+    }
+}
+
+@Composable
+private fun ToolSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+@Composable
+private fun ToolListCard(spec: ToolRowSpec) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = spec.onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(tiles) { tile ->
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onNavigateSubScreen(tile.destination) }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(tile.accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(tile.icon, contentDescription = tile.title, tint = tile.accent)
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(tile.title, style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = tile.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(spec.accent.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(spec.icon, contentDescription = spec.title, tint = spec.accent, modifier = Modifier.size(20.dp))
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = spec.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

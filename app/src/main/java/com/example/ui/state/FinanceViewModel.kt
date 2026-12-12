@@ -53,6 +53,8 @@ data class TransactionFilter(
     val walletId: String? = null,
     val categoryId: String? = null,
     val tag: String? = null,
+    val startEpochMs: Long? = null,
+    val endEpochMs: Long? = null,
     val minAmountVnd: Double? = null,
     val maxAmountVnd: Double? = null,
     val sortOrder: TxSortOrder = TxSortOrder.NEWEST
@@ -73,6 +75,8 @@ data class FinanceDashboardData(
     val analytics: AnalyticsSnapshot,
     val timePreset: TimeRangePreset,
     val selectedMonthKey: String,
+    val customDateRange: Pair<Long, Long>?,
+    val analyticsWalletId: String?,
     val filter: TransactionFilter
 )
 
@@ -92,6 +96,14 @@ private data class SecondaryStreamsBundle(
     val wishlist: List<CoolingItem>
 )
 
+private data class AnalyticsFilterBundle(
+    val preset: TimeRangePreset,
+    val monthKey: String,
+    val customRange: Pair<Long, Long>?,
+    val walletId: String?,
+    val txFilter: TransactionFilter
+)
+
 class FinanceViewModel(
     private val repository: FinanceRepository,
     private val currentUserId: String
@@ -103,8 +115,20 @@ class FinanceViewModel(
     private val _selectedMonthKey = MutableStateFlow(DateTimeHelper.currentMonthKey())
     val selectedMonthKey: StateFlow<String> = _selectedMonthKey.asStateFlow()
 
+    private val _customDateRange = MutableStateFlow<Pair<Long, Long>?>(null)
+    val customDateRange: StateFlow<Pair<Long, Long>?> = _customDateRange.asStateFlow()
+
+    private val _analyticsWalletId = MutableStateFlow<String?>(null)
+    val analyticsWalletId: StateFlow<String?> = _analyticsWalletId.asStateFlow()
+
     private val _filter = MutableStateFlow(TransactionFilter())
     val filter: StateFlow<TransactionFilter> = _filter.asStateFlow()
+
+    private val _showGuideOverlay = MutableStateFlow(false)
+    val showGuideOverlay: StateFlow<Boolean> = _showGuideOverlay.asStateFlow()
+
+    private val _showLiveTour = MutableStateFlow(false)
+    val showLiveTour: StateFlow<Boolean> = _showLiveTour.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -117,6 +141,23 @@ class FinanceViewModel(
                 _messages.tryEmit("Không thể khởi tạo dữ liệu mặc định: ${err.localizedMessage ?: "Lỗi kết nối"}")
             }
         }
+    }
+
+    fun openGuide() {
+        _showGuideOverlay.value = true
+    }
+
+    fun dismissGuide() {
+        _showGuideOverlay.value = false
+    }
+
+    fun startLiveTour() {
+        _showGuideOverlay.value = false
+        _showLiveTour.value = true
+    }
+
+    fun dismissLiveTour() {
+        _showLiveTour.value = false
     }
 
     private val coreFlow: Flow<CoreStreamsBundle> = combine(
@@ -139,15 +180,23 @@ class FinanceViewModel(
         SecondaryStreamsBundle(bills, debts, goals, templates, wishlist)
     }
 
+    private val analyticsFilterFlow: Flow<AnalyticsFilterBundle> = combine(
+        _timePreset,
+        _selectedMonthKey,
+        _customDateRange,
+        _analyticsWalletId,
+        _filter
+    ) { preset, monthKey, customRange, walletId, txFilter ->
+        AnalyticsFilterBundle(preset, monthKey, customRange, walletId, txFilter)
+    }
+
     val uiState: StateFlow<FinanceUiState> = combine(
         coreFlow,
         secondaryFlow,
-        _timePreset,
-        _selectedMonthKey,
-        _filter
-    ) { core, secondary, preset, monthKey, filter ->
+        analyticsFilterFlow
+    ) { core, secondary, af ->
         val profile = core.profile ?: UserProfile(userId = currentUserId)
-        val filteredTxs = applyTransactionFilter(core.transactions, filter, core.categories)
+        val filteredTxs = applyTransactionFilter(core.transactions, af.txFilter, core.categories)
         val analytics = AnalyticsEngine.compute(
             profile = profile,
             wallets = core.wallets,
@@ -155,8 +204,11 @@ class FinanceViewModel(
             allTransactions = core.transactions,
             budgets = core.budgets,
             debts = secondary.debts,
-            preset = preset,
-            selectedMonthKey = monthKey
+            preset = af.preset,
+            selectedMonthKey = af.monthKey,
+            customStartMs = af.customRange?.first,
+            customEndMs = af.customRange?.second,
+            selectedWalletId = af.walletId
         )
         FinanceDashboardData(
             profile = profile,
@@ -171,9 +223,11 @@ class FinanceViewModel(
             templates = secondary.templates,
             wishlist = secondary.wishlist,
             analytics = analytics,
-            timePreset = preset,
-            selectedMonthKey = monthKey,
-            filter = filter
+            timePreset = af.preset,
+            selectedMonthKey = af.monthKey,
+            customDateRange = af.customRange,
+            analyticsWalletId = af.walletId,
+            filter = af.txFilter
         )
     }
         .map<FinanceDashboardData, FinanceUiState> { FinanceUiState.Ready(it) }
@@ -211,9 +265,12 @@ class FinanceViewModel(
             val matchesCat = filter.categoryId == null || tx.categoryId == filter.categoryId ||
                 tx.splitItems.any { it.categoryId == filter.categoryId }
             val matchesTag = filter.tag == null || tx.tags.contains(filter.tag)
+            val matchesStart = filter.startEpochMs == null || tx.occurredAtEpochMs >= filter.startEpochMs
+            val matchesEnd = filter.endEpochMs == null || tx.occurredAtEpochMs <= filter.endEpochMs
             val matchesMin = filter.minAmountVnd == null || tx.amountInVnd >= filter.minAmountVnd
             val matchesMax = filter.maxAmountVnd == null || tx.amountInVnd <= filter.maxAmountVnd
-            matchesQuery && matchesType && matchesWallet && matchesCat && matchesTag && matchesMin && matchesMax
+            matchesQuery && matchesType && matchesWallet && matchesCat && matchesTag &&
+                matchesStart && matchesEnd && matchesMin && matchesMax
         }
         return when (filter.sortOrder) {
             TxSortOrder.NEWEST -> matched.sortedByDescending { it.occurredAtEpochMs }
@@ -231,6 +288,33 @@ class FinanceViewModel(
         _selectedMonthKey.value = monthKey
     }
 
+    fun setCustomDateRange(startMs: Long, endMs: Long) {
+        _customDateRange.value = DateTimeHelper.startOfDayMs(startMs) to DateTimeHelper.endOfDayMs(endMs)
+        _timePreset.value = TimeRangePreset.CUSTOM
+    }
+
+    fun setAnalyticsWalletId(walletId: String?) {
+        _analyticsWalletId.value = walletId
+    }
+
+    fun drillDownToTransactions(
+        txType: String? = null,
+        categoryId: String? = null,
+        tag: String? = null,
+        walletId: String? = null,
+        startEpochMs: Long? = null,
+        endEpochMs: Long? = null
+    ) {
+        _filter.value = TransactionFilter(
+            txType = txType,
+            categoryId = categoryId,
+            tag = tag,
+            walletId = walletId,
+            startEpochMs = startEpochMs,
+            endEpochMs = endEpochMs
+        )
+    }
+
     fun updateFilter(transform: (TransactionFilter) -> TransactionFilter) {
         _filter.value = transform(_filter.value)
     }
@@ -241,6 +325,46 @@ class FinanceViewModel(
 
     fun togglePrivacyMode(current: Boolean) = runAction("Đã cập nhật chế độ riêng tư") {
         repository.updateProfilePreferences(currentUserId, mapOf("privacyMode" to !current))
+    }
+
+    fun toggleLargeTextMode(current: Boolean) = runAction(
+        if (!current) "Đã bật Chế độ Người lớn tuổi (Chữ to & Nút rõ)" else "Đã tắt Chế độ Người lớn tuổi"
+    ) {
+        repository.updateProfilePreferences(currentUserId, mapOf("largeTextMode" to !current))
+    }
+
+    fun updatePersonalProfile(
+        displayName: String,
+        avatarUri: String,
+        incomeSources: List<String>,
+        monthlyIncomeTarget: Double
+    ) = runAction("Đã lưu thông tin cá nhân & nguồn thu") {
+        repository.updatePersonalProfile(
+            userId = currentUserId,
+            displayName = displayName,
+            avatarUri = avatarUri,
+            incomeSources = incomeSources,
+            monthlyIncomeTarget = monthlyIncomeTarget
+        )
+    }
+
+    fun completeOnboarding(
+        largeTextMode: Boolean,
+        sources: List<FinanceRepository.OnboardingSourceInput>,
+        customExpenseNames: List<String>,
+        budgetLimits: Map<String, Double>
+    ) = runAction("Đã hoàn tất thiết lập sổ chi tiêu") {
+        repository.completeOnboarding(
+            userId = currentUserId,
+            largeTextMode = largeTextMode,
+            sources = sources,
+            customExpenseNames = customExpenseNames,
+            budgetLimits = budgetLimits
+        )
+    }
+
+    fun resetAllDataToClean() = runAction("Đã xóa sạch dữ liệu về 0 ₫") {
+        repository.resetAllDataToClean(currentUserId)
     }
 
     fun setBudgetMode(mode: BudgetMode) = runAction("Đã chuyển chế độ ${mode.label}") {

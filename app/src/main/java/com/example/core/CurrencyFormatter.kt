@@ -104,6 +104,58 @@ object DateTimeHelper {
         return cal.timeInMillis
     }
 
+    fun endOfDayMs(epochMs: Long): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = epochMs
+        cal.set(Calendar.HOUR_OF_DAY, 23)
+        cal.set(Calendar.MINUTE, 59)
+        cal.set(Calendar.SECOND, 59)
+        cal.set(Calendar.MILLISECOND, 999)
+        return cal.timeInMillis
+    }
+
+    fun monthRangeOf(monthKey: String): Pair<Long, Long> {
+        val cal = Calendar.getInstance()
+        return try {
+            val d = monthKeyFormat.parse(monthKey)
+            if (d != null) cal.time = d
+            cal.set(Calendar.DAY_OF_MONTH, 1)
+            val start = startOfDayMs(cal.timeInMillis)
+            cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+            val end = endOfDayMs(cal.timeInMillis)
+            start to end
+        } catch (_: Exception) {
+            val now = System.currentTimeMillis()
+            startOfDayMs(now) to endOfDayMs(now)
+        }
+    }
+
+    fun dayRangeOf(monthKey: String, dayOfMonth: Int): Pair<Long, Long> {
+        val cal = Calendar.getInstance()
+        return try {
+            val d = monthKeyFormat.parse(monthKey)
+            if (d != null) cal.time = d
+            val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            cal.set(Calendar.DAY_OF_MONTH, dayOfMonth.coerceIn(1, maxDay))
+            val start = startOfDayMs(cal.timeInMillis)
+            val end = endOfDayMs(cal.timeInMillis)
+            start to end
+        } catch (_: Exception) {
+            val now = System.currentTimeMillis()
+            startOfDayMs(now) to endOfDayMs(now)
+        }
+    }
+
+    fun dayOfWeekLabel(calendarDayOfWeek: Int): String = when (calendarDayOfWeek) {
+        Calendar.MONDAY -> "Thứ 2"
+        Calendar.TUESDAY -> "Thứ 3"
+        Calendar.WEDNESDAY -> "Thứ 4"
+        Calendar.THURSDAY -> "Thứ 5"
+        Calendar.FRIDAY -> "Thứ 6"
+        Calendar.SATURDAY -> "Thứ 7"
+        else -> "Chủ nhật"
+    }
+
     fun addCycleMs(epochMs: Long, cycle: String): Long {
         val cal = Calendar.getInstance()
         cal.timeInMillis = epochMs

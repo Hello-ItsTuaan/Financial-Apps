@@ -82,7 +82,15 @@ fun TransactionsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Sổ giao dịch (${data.filteredTransactions.size})", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Sổ giao dịch (${data.filteredTransactions.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = {
@@ -101,7 +109,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Xuất PDF", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("PDF", style = MaterialTheme.typography.labelMedium)
+                        Text("PDF", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = {
@@ -117,7 +125,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(Icons.Rounded.FileDownload, contentDescription = "Xuất Excel CSV", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Excel", style = MaterialTheme.typography.labelMedium)
+                        Text("Excel", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -127,7 +135,10 @@ fun TransactionsScreen(
                 onValueChange = { q -> onUpdateFilter { it.copy(query = q) } },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (data.filter.query.isNotEmpty() || data.filter.txType != null || data.filter.walletId != null || data.filter.tag != null) {
+                    val f = data.filter
+                    if (f.query.isNotEmpty() || f.txType != null || f.walletId != null ||
+                        f.tag != null || f.categoryId != null || f.startEpochMs != null
+                    ) {
                         IconButton(onClick = onClearFilter) {
                             Icon(Icons.Rounded.Clear, contentDescription = "Xóa bộ lọc")
                         }
@@ -166,11 +177,27 @@ fun TransactionsScreen(
                 }
             }
 
-            // Wallet & Tag filter row
+            // Wallet, Category, Date Range & Tag filter row
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (data.filter.categoryId != null) {
+                    val catLabel = catMap[data.filter.categoryId]?.name ?: data.filter.categoryId
+                    FilterChip(
+                        selected = true,
+                        onClick = { onUpdateFilter { it.copy(categoryId = null) } },
+                        label = { Text("Nhóm: $catLabel ×") }
+                    )
+                }
+                if (data.filter.startEpochMs != null && data.filter.endEpochMs != null) {
+                    val rangeLabel = "${DateTimeHelper.formatShortDate(data.filter.startEpochMs)}–${DateTimeHelper.formatShortDate(data.filter.endEpochMs)}"
+                    FilterChip(
+                        selected = true,
+                        onClick = { onUpdateFilter { it.copy(startEpochMs = null, endEpochMs = null) } },
+                        label = { Text("Kỳ: $rangeLabel ×") }
+                    )
+                }
                 data.wallets.filter { !it.archived }.forEach { w ->
                     FilterChip(
                         selected = data.filter.walletId == w.id,

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -31,9 +33,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.CurrencyFormatter
 import com.example.data.model.Budget
@@ -90,29 +89,41 @@ fun BudgetsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Ngân sách tháng ${data.selectedMonthKey}", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Ngân sách tháng ${data.selectedMonthKey}",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(
                     onClick = { showAddBudgetDialog = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.testTag("add_budget_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Đặt hạn mức")
+                    Text("Thêm", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
 
-        // Mode Switcher: Category / 50-30-20 / Zero-Based
+        // Mode Switcher: Category / 50-30-20 / Zero-Based (Scrollable chips - zero clipping)
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                BudgetMode.entries.forEachIndexed { idx, mode ->
-                    SegmentedButton(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BudgetMode.entries.forEach { mode ->
+                    FilterChip(
                         selected = activeMode == mode,
                         onClick = { onSetBudgetMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(idx, BudgetMode.entries.size)
-                    ) {
-                        Text(mode.label, maxLines = 1)
-                    }
+                        label = { Text(mode.label, maxLines = 1, softWrap = false) }
+                    )
                 }
             }
         }
@@ -128,16 +139,28 @@ fun BudgetsScreen(
                         BudgetMode.CATEGORY -> {
                             val totalLimit = data.analytics.budgetStatuses.sumOf { it.effectiveLimitVnd }
                             val totalSpent = data.analytics.budgetStatuses.sumOf { it.spentVnd }
-                            Text("Tổng quan ngân sách theo danh mục", style = MaterialTheme.typography.titleMedium)
+                            Text("Tổng quan hạn mức chi tiêu", style = MaterialTheme.typography.titleMedium)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Đã chi: ${CurrencyFormatter.formatVnd(totalSpent, privacy)}")
-                                Text("Hạn mức: ${CurrencyFormatter.formatVnd(totalLimit, privacy)}")
+                                Text(
+                                    text = "Đã chi: ${CurrencyFormatter.formatCompactVnd(totalSpent, privacy)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Hạn mức: ${CurrencyFormatter.formatCompactVnd(totalLimit, privacy)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                             Text(
-                                text = "Hạn mức an toàn hôm nay (Safe-to-Spend): ${CurrencyFormatter.formatVnd(data.analytics.safeToSpendDailyVnd, privacy)}",
+                                text = "Mức chi an toàn hôm nay: ${CurrencyFormatter.formatVnd(data.analytics.safeToSpendDailyVnd, privacy)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -148,9 +171,13 @@ fun BudgetsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Phân bổ 50/30/20", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Phân bổ 50/30/20",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 TextButton(onClick = { showIncomeDialog = true }) {
-                                    Text("Sửa thu nhập mục tiêu")
+                                    Text("Sửa thu nhập", maxLines = 1, softWrap = false)
                                 }
                             }
                             Rule503020Card(summary = data.analytics.ruleSummary, privacyMode = privacy)
@@ -163,14 +190,18 @@ fun BudgetsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Chế độ Zero-Based", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Phân bổ hết thu nhập",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 TextButton(onClick = { showIncomeDialog = true }) {
-                                    Text("Thu nhập: ${CurrencyFormatter.formatCompactVnd(data.profile.monthlyIncomeTarget, privacy)}")
+                                    Text("Thu: ${CurrencyFormatter.formatCompactVnd(data.profile.monthlyIncomeTarget, privacy)}", maxLines = 1, softWrap = false)
                                 }
                             }
                             Text(
                                 text = if (unallocated >= 0) {
-                                    "Chưa phân bổ: ${CurrencyFormatter.formatVnd(unallocated, privacy)} (hãy phân bổ về 0 ₫)"
+                                    "Chưa phân bổ: ${CurrencyFormatter.formatVnd(unallocated, privacy)} (hãy chia về 0 ₫)"
                                 } else {
                                     "Phân bổ vượt thu nhập: ${CurrencyFormatter.formatVnd(-unallocated, privacy)}"
                                 },
@@ -232,13 +263,16 @@ fun BudgetsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Dự kiến cuối tháng: ${CurrencyFormatter.formatCompactVnd(status.projectedMonthEndVnd, privacy)}",
+                            text = "Dự kiến: ${CurrencyFormatter.formatCompactVnd(status.projectedMonthEndVnd, privacy)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (status.projectedMonthEndVnd > status.effectiveLimitVnd) ExpenseCoral
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Chuyển dư", style = MaterialTheme.typography.labelSmall)
+                            Text("Chuyển dư", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             Spacer(modifier = Modifier.width(6.dp))
                             Switch(
                                 checked = status.budget.rolloverEnabled,
@@ -258,17 +292,16 @@ fun BudgetsScreen(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(32.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("Thử thách Ngày Không Chi Tiêu", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = "Chuỗi hiện tại: ${data.profile.noSpendStreak} ngày",
@@ -277,9 +310,18 @@ fun BudgetsScreen(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = onResetNoSpend) { Text("Reset") }
-                        Button(onClick = onIncrementNoSpend) { Text("+1 ngày") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onResetNoSpend,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Làm lại", maxLines = 1, softWrap = false) }
+                        Button(
+                            onClick = onIncrementNoSpend,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("+1 ngày", maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -292,13 +334,16 @@ fun BudgetsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Icon(Icons.Rounded.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Hộp chờ chống mua bốc đồng", style = MaterialTheme.typography.titleMedium)
                 }
                 TextButton(onClick = { showCoolingDialog = true }) {
-                    Text("+ Thêm món")
+                    Text("+ Thêm món", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -329,11 +374,17 @@ fun BudgetsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onResolveCoolingItem(item.id, CoolingDecision.SKIPPED) }) {
-                                Text("Bỏ qua (Tiết kiệm)")
+                            Button(
+                                onClick = { onResolveCoolingItem(item.id, CoolingDecision.SKIPPED) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Bỏ qua", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            OutlinedButton(onClick = { onResolveCoolingItem(item.id, CoolingDecision.BOUGHT) }) {
-                                Text("Vẫn mua")
+                            OutlinedButton(
+                                onClick = { onResolveCoolingItem(item.id, CoolingDecision.BOUGHT) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Vẫn mua", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else {

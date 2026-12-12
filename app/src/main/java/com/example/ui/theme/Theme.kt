@@ -72,12 +72,13 @@ val FinanceShapes = Shapes(
 @Composable
 fun SoChiTieuTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    largeTextMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkFinanceColorScheme else LightFinanceColorScheme
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = FinanceTypography,
+        typography = financeTypography(largeTextMode = largeTextMode),
         shapes = FinanceShapes,
         content = content
     )

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.CurrencyFormatter
 import com.example.core.DateTimeHelper
@@ -93,12 +94,29 @@ fun WalletsAndFxScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Đa ví & Tài khoản", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Đa ví & Nguồn tiền",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(onClick = { showAddWallet = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Thêm ví")
+                    Text("Thêm ví", maxLines = 1, softWrap = false)
                 }
+            }
+        }
+
+        if (data.wallets.isEmpty()) {
+            item {
+                EmptyFinanceState(
+                    title = "Chưa có nguồn tiền nào (0 ₫)",
+                    subtitle = "Nhấn \"Thêm ví\" để tạo nguồn tiền từ lương công ty, làm thêm, tiền mặt hoặc sổ tiết kiệm."
+                )
             }
         }
 
@@ -140,7 +158,7 @@ fun WalletsAndFxScreen(
                         text = CurrencyFormatter.formatCurrency(w.balance, w.currencyCode, privacy),
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         color = if (w.balance >= 0) MaterialTheme.colorScheme.primary else ExpenseCoral
                     )
@@ -219,7 +237,7 @@ fun WalletsAndFxScreen(
                         text = "= ${CurrencyFormatter.formatCurrency(fxResult, toCurrency)}",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -322,11 +340,19 @@ fun BillsAndRemindersScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Hóa đơn định kỳ & Nhắc nợ", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Hóa đơn định kỳ",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(onClick = { showAdd = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Thêm hóa đơn")
+                    Text("Thêm hóa đơn", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -467,11 +493,17 @@ fun DebtsLedgerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Sổ Nợ & Cho vay", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Sổ Nợ & Cho vay",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(onClick = { showAdd = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Ghi nhận")
+                    Text("Ghi nhận", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -633,11 +665,17 @@ fun SavingsGoalsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Mục tiêu Tiết kiệm & Quỹ dự phòng", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Mục tiêu Tiết kiệm & Quỹ dự phòng",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 FilledTonalButton(onClick = { showAdd = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tạo mục tiêu")
+                    Text("Tạo mục tiêu", maxLines = 1, softWrap = false)
                 }
             }
         }
