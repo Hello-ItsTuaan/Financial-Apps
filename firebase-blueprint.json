@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User finance preferences, budget mode, privacy mode, exchange rates, and no-spend streak.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "defaultCurrency": { "type": "string", "description": "Primary currency code (e.g. VND)." },
+        "budgetMode": { "type": "string", "enum": ["CATEGORY", "RULE_50_30_20", "ZERO_BASED"] },
+        "monthlyIncomeTarget": { "type": "number", "description": "Target monthly income in VND." },
+        "privacyMode": { "type": "boolean", "description": "Whether monetary amounts are masked." },
+        "darkThemeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "noSpendStreak": { "type": "integer", "description": "Consecutive no-spend days." },
+        "exchangeRates": { "type": "object", "description": "Map of currency code to VND exchange rate." },
+        "seeded": { "type": "boolean", "description": "Whether default wallets and categories were initialized." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["userId", "defaultCurrency", "budgetMode", "monthlyIncomeTarget", "privacyMode", "darkThemeMode", "noSpendStreak", "exchangeRates", "seeded", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Financial account or wallet such as cash, bank, e-wallet, credit card, or savings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "walletType": { "type": "string", "enum": ["CASH", "BANK", "EWALLET", "CREDIT_CARD", "SAVINGS"] },
+        "currencyCode": { "type": "string" },
+        "balance": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "colorHex": { "type": "string" },
+        "iconName": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "walletType", "currencyCode", "balance", "creditLimit", "colorHex", "iconName", "archived", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Expense or income category with subcategories and 50/30/20 classification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "txType": { "type": "string", "enum": ["EXPENSE", "INCOME"] },
+        "ruleGroup": { "type": "string", "enum": ["NEEDS", "WANTS", "SAVINGS", "INCOME"] },
+        "fixedCost": { "type": "boolean" },
+        "subcategories": { "type": "array" },
+        "colorHex": { "type": "string" },
+        "iconName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "txType", "ruleGroup", "fixedCost", "subcategories", "colorHex", "iconName", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "Expense, income, or transfer transaction with multi-currency conversion, tags, splits, and optional receipt URI.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": { "type": "string", "enum": ["EXPENSE", "INCOME", "TRANSFER"] },
+        "originalAmount": { "type": "number" },
+        "currencyCode": { "type": "string" },
+        "exchangeRateToVnd": { "type": "number" },
+        "amountInVnd": { "type": "number" },
+        "walletId": { "type": "string" },
+        "toWalletId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "tags": { "type": "array" },
+        "splitItems": { "type": "array" },
+        "note": { "type": "string" },
+        "merchant": { "type": "string" },
+        "receiptUri": { "type": "string" },
+        "occurredAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txType", "originalAmount", "currencyCode", "exchangeRateToVnd", "amountInVnd", "walletId", "categoryId", "tags", "splitItems", "occurredAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly category spending budget with rollover support and threshold alert.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "limitVnd": { "type": "number" },
+        "rolloverEnabled": { "type": "boolean" },
+        "rolloverBalanceVnd": { "type": "number" },
+        "alertThresholdPercent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "categoryId", "monthKey", "limitVnd", "rolloverEnabled", "rolloverBalanceVnd", "alertThresholdPercent", "createdAt", "updatedAt"]
+    },
+    "RecurringBill": {
+      "title": "RecurringBill",
+      "description": "Scheduled recurring bill or subscription with cycle and due reminder.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "currencyCode": { "type": "string" },
+        "cycle": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "YEARLY"] },
+        "nextDueEpochMs": { "type": "integer" },
+        "walletId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "reminderDaysBefore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "amount", "currencyCode", "cycle", "nextDueEpochMs", "walletId", "categoryId", "active", "reminderDaysBefore", "createdAt", "updatedAt"]
+    },
+    "DebtRecord": {
+      "title": "DebtRecord",
+      "description": "Lending or borrowing record with partial repayment tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "debtType": { "type": "string", "enum": ["LEND", "BORROW"] },
+        "personName": { "type": "string" },
+        "totalAmountVnd": { "type": "number" },
+        "paidAmountVnd": { "type": "number" },
+        "dueEpochMs": { "type": "integer" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SETTLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "debtType", "personName", "totalAmountVnd", "paidAmountVnd", "status", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Savings target or sinking fund with progress tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "targetAmountVnd": { "type": "number" },
+        "savedAmountVnd": { "type": "number" },
+        "targetEpochMs": { "type": "integer" },
+        "walletId": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "targetAmountVnd", "savedAmountVnd", "colorHex", "status", "createdAt", "updatedAt"]
+    },
+    "QuickTemplate": {
+      "title": "QuickTemplate",
+      "description": "One-tap preset template for frequent expenses or incomes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "txType": { "type": "string", "enum": ["EXPENSE", "INCOME"] },
+        "amountInVnd": { "type": "number" },
+        "walletId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "txType", "amountInVnd", "walletId", "categoryId", "createdAt", "updatedAt"]
+    },
+    "CoolingItem": {
+      "title": "CoolingItem",
+      "description": "Impulse spending cooling-off wishlist item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "priceVnd": { "type": "number" },
+        "addedEpochMs": { "type": "integer" },
+        "coolingHours": { "type": "integer" },
+        "decision": { "type": "string", "enum": ["WAITING", "SKIPPED", "BOUGHT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "priceVnd", "addedEpochMs", "coolingHours", "decision", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user finance profile and preferences."
+    },
+    "/users/{userId}/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "User wallets and bank/e-wallet accounts."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "User transaction categories and subcategories."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "User financial transactions."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "Monthly category budgets."
+    },
+    "/users/{userId}/recurringBills/{billId}": {
+      "schema": { "$ref": "#/entities/RecurringBill" },
+      "description": "Recurring bills and subscriptions."
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtRecord" },
+      "description": "Lending and borrowing ledger."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Savings goals and sinking funds."
+    },
+    "/users/{userId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/QuickTemplate" },
+      "description": "Quick 1-tap transaction templates."
+    },
+    "/users/{userId}/wishlist/{itemId}": {
+      "schema": { "$ref": "#/entities/CoolingItem" },
+      "description": "Impulse cooling-off wishlist items."
+    }
+  }
+}
